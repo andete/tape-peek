@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tape Peek — MSX cassette image viewer</title>
+  <meta name="description" content="Inspect and extract files from MSX cassette images (.cas) and tape audio recordings (.wav) — tokenized BASIC, ASCII, and BSAVE binaries — entirely in your browser. Nothing is uploaded.">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%23bf6a30'/%3E%3Crect x='2.5' y='4.5' width='11' height='7' rx='1' fill='%23f2e3d5'/%3E%3Ccircle cx='6' cy='8' r='1.6' fill='%23bf6a30'/%3E%3Ccircle cx='10' cy='8' r='1.6' fill='%23bf6a30'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="2" y="6" width="28" height="20" rx="3" class="logo-body"/>
+        <rect x="5" y="10" width="22" height="9" rx="1.5" class="logo-window"/>
+        <circle cx="11" cy="14.5" r="2.6" class="logo-reel"/>
+        <circle cx="21" cy="14.5" r="2.6" class="logo-reel"/>
+        <rect x="7" y="22" width="18" height="2" rx="1" class="logo-label"/>
+      </svg>
+      <div>
+        <h1>Tape&nbsp;Peek</h1>
+        <p class="tagline">Inspect &amp; extract MSX cassette images — <strong>in your browser</strong>.</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span class="badge" title="Files never leave your device">🔒 100% client-side</span>
+      <a class="badge badge-link" id="sourceLink" href="#" title="Source code">‹/› open source</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Empty state -->
+    <section id="dropzone" class="dropzone" tabindex="0" aria-label="Drop a cassette image here or click to browse">
+      <div class="dz-inner">
+        <svg class="dz-icon" viewBox="0 0 48 48" aria-hidden="true">
+          <rect x="4" y="10" width="40" height="28" rx="4" class="dz-body"/>
+          <rect x="8" y="15" width="32" height="13" rx="2" class="dz-window"/>
+          <circle cx="17" cy="21.5" r="4" class="dz-reel"/>
+          <circle cx="31" cy="21.5" r="4" class="dz-reel"/>
+          <circle cx="17" cy="21.5" r="1.3" class="dz-body"/>
+          <circle cx="31" cy="21.5" r="1.3" class="dz-body"/>
+          <rect x="12" y="31" width="24" height="3" rx="1.5" class="dz-label"/>
+        </svg>
+        <p class="dz-primary">Drop a cassette image here</p>
+        <p class="dz-secondary">
+          or <button type="button" id="browseBtn" class="link-btn">browse your files</button>
+          &nbsp;·&nbsp; <button type="button" id="sampleBtn" class="link-btn">try a sample tape</button>
+        </p>
+        <p class="dz-formats">Supports <code>.cas</code> images and <code>.wav</code> tape recordings — decoded to files right here (tokenized BASIC, ASCII, BSAVE binaries). A tape inside a <code>.zip</code> works too.</p>
+        <input type="file" id="fileInput" accept=".cas,.wav,.zip" hidden>
+      </div>
+    </section>
+
+    <!-- ZIP with multiple tapes: pick one -->
+    <section id="zipPicker" class="zip-picker" hidden aria-label="Choose a tape from the ZIP">
+      <div class="zp-inner">
+        <p class="zp-title">Tapes in <span id="zpName" class="zp-zipname"></span></p>
+        <p class="zp-sub">Choose one to open:</p>
+        <ul id="zpList" class="zp-list"></ul>
+        <button type="button" id="zpBack" class="link-btn">← load a different file</button>
+      </div>
+    </section>
+
+    <!-- Loaded state -->
+    <section id="viewer" class="viewer" hidden>
+      <div class="toolbar">
+        <div class="disk-meta">
+          <span class="disk-name" id="tapeName">tape.cas</span>
+          <span class="chip" id="tapeBlocks">0 blocks</span>
+          <span class="chip chip-wav" id="tapeWav" hidden></span>
+          <span class="disk-stats" id="tapeStats"></span>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" id="downloadCasBtn" class="btn btn-ghost" hidden title="Save the tape decoded from this WAV as a .cas image">⬇ Save .cas</button>
+          <button type="button" id="downloadAllBtn" class="btn">⬇ Download all (.zip)</button>
+          <button type="button" id="loadAnotherBtn" class="btn btn-ghost">↺ Load another</button>
+        </div>
+      </div>
+
+      <div id="warnings" class="warnings" hidden>
+        <div class="warnings-head"><span class="warn-icon">⚠</span> <span id="warningsCount"></span></div>
+        <ul id="warningsList" class="warnings-list"></ul>
+      </div>
+
+      <div class="split">
+        <aside class="tree-pane" aria-label="Tape contents">
+          <div class="tree-head"><span>Tape contents</span></div>
+          <ul id="tree" class="tree" role="listbox"></ul>
+        </aside>
+        <section class="preview-pane" aria-label="File preview">
+          <div id="previewEmpty" class="preview-empty">
+            <p>Select a file to preview it.</p>
+          </div>
+          <div id="previewContent" class="preview-content" hidden>
+            <div class="preview-header">
+              <div>
+                <span class="preview-filename" id="previewName"></span>
+                <span class="preview-kind" id="previewKind"></span>
+              </div>
+              <div class="preview-actions">
+                <div class="view-toggle" id="viewToggle" hidden>
+                  <button type="button" data-view="decoded" class="active">Decoded</button>
+                  <button type="button" data-view="hex">Hex</button>
+                </div>
+                <button type="button" id="downloadFileBtn" class="btn btn-sm">⬇ Download</button>
+              </div>
+            </div>
+            <div id="previewBody" class="preview-body"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Everything runs locally — your cassette images are never uploaded. Built for the retro-computing community.</p>
+    <p class="footer-links">
+      <a href="https://damad.be/joost/">← damad.be/joost</a>
+      <span class="footer-sep">·</span>
+      <a href="https://github.com/andete/tape-peek">source on GitHub</a>
+    </p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
